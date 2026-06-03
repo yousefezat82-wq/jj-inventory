@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="theme-color" content="#0d1117"/>
+  <title>JJ Fish & Chicken — Inventory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800;900&family=Tajawal:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{background:#0d1117;color:#e6edf3;min-height:100vh;}
+    select,input,button{font-family:inherit;}
+    input[type=number]::-webkit-inner-spin-button{opacity:1;}
+    ::-webkit-scrollbar{width:4px;height:4px;}
+    ::-webkit-scrollbar-track{background:#161b22;}
+    ::-webkit-scrollbar-thumb{background:#30363d;border-radius:4px;}
+    @media print{
+      .no-print{display:none!important;}
+      body{background:white;color:#000;}
+      .print-area{display:block!important;}
+    }
+    .fade-in{animation:fadeIn 0.2s ease;}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+    .toggle-knob{transition:left 0.22s cubic-bezier(.4,0,.2,1);}
+    .toggle-track{transition:background 0.22s;}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+// ── TRANSLATIONS ─────────────────────────────────────────────────────────────
+const T = {
+  en: {
+    appSubtitle:"Inventory Management",
+    totalItems:"Total Items", urgentItems:"Urgent", totalQty:"Order Qty",
+    addItem:"+ Add Item", printOrder:"🖨 Print", checklist:"✓ Checklist",
+    reminders:"🔔 Reminders", back:"← Back",
+    itemName:"Item Name *", category:"Category", unit:"Unit",
+    currentStock:"Current Stock", minRequired:"Min Required", orderQty:"Order Qty",
+    priority:"Priority", urgent:"Urgent", medium:"Medium", normal:"Normal",
+    save:"Save", cancel:"Cancel",
+    filterAll:"All",
+    ordered:"Ordered", pending:"Pending", checkAll:"Check All", uncheckAll:"Uncheck All",
+    orderPreview:"Order Sheet", totalOrdered:"Total Items to Order",
+    print:"Print",
+    reminderDesc:"Get notified to place your inventory orders",
+    weekly:"Weekly Reminder", biWeekly:"Bi-Weekly Reminder",
+    weeklyDesc:"Once a week", biWeeklyDesc:"Twice a week",
+    days:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],
+    reminderSet:"✅ Reminder saved!",
+    notifGranted:"✅ Notifications enabled!",
+    notifDenied:"❌ Please allow notifications in browser settings.",
+    notifUnsupported:"⚠️ Notifications not supported on this browser.",
+    allowNotif:"Allow Notifications",
+    stockLabel:"Stock", noItems:"No items found",
+    urgentBadge:"urgent items need ordering",
+    saveReminders:"Save Reminders",
+    day1:"1st Day", day2:"2nd Day",
+  },
+  ar: {
+    appSubtitle:"إدارة المخزون",
+    totalItems:"الأصناف", urgentItems:"عاجل", totalQty:"كمية الطلب",
+    addItem:"+ إضافة صنف", printOrder:"🖨 طباعة", checklist:"✓ قائمة التحقق",
+    reminders:"🔔 التذكيرات", back:"رجوع →",
+    itemName:"اسم الصنف *", category:"الفئة", unit:"الوحدة",
+    currentStock:"المخزون الحالي", minRequired:"الحد الأدنى", orderQty:"كمية الطلب",
+    priority:"الأولوية", urgent:"عاجل", medium:"متوسط", normal:"عادي",
+    save:"حفظ", cancel:"إلغاء",
+    filterAll:"الكل",
+    ordered:"تم الطلب", pending:"معلق", checkAll:"تحديد الكل", uncheckAll:"إلغاء الكل",
+    orderPreview:"لائحة الطلبية", totalOrdered:"إجمالي الأصناف",
+    print:"طباعة",
+    reminderDesc:"احصل على تنبيه لإعداد طلبية المخزون",
+    weekly:"تذكير أسبوعي", biWeekly:"تذكير نصف أسبوعي",
+    weeklyDesc:"مرة في الأسبوع", biWeeklyDesc:"مرتين في الأسبوع",
+    days:["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"],
+    reminderSet:"✅ تم حفظ التذكير!",
+    notifGranted:"✅ تم تفعيل الإشعارات!",
+    notifDenied:"❌ يرجى السماح بالإشعارات من إعدادات المتصفح.",
+    notifUnsupported:"⚠️ الإشعارات غير مدعومة في هذا المتصفح.",
+    allowNotif:"السماح بالإشعارات",
+    stockLabel:"المخزون", noItems:"لا توجد أصناف",
+    urgentBadge:"أصناف عاجلة للطلب",
+    saveReminders:"حفظ التذكيرات",
+    day1:"اليوم الأول", day2:"اليوم الثاني",
+  }
+};
+
+const CATS = {
+  en:["🥩 Meat & Protein","🥦 Vegetables & Fruits","🧀 Dairy","🌾 Grains & Legumes","🫙 Spices & Condiments","🧴 Cleaning Supplies","📦 Other"],
+  ar:["🥩 لحوم وبروتين","🥦 خضروات وفواكه","🧀 ألبان وأجبان","🌾 حبوب وبقوليات","🫙 بهارات وتوابل","🧴 مواد تنظيف","📦 مستلزمات أخرى"]
+};
+const UNITS = {
+  en:["kg","g","L","ml","box","bag","piece","carton","bottle"],
+  ar:["كيلو","غرام","لتر","مل","علبة","كيس","حبة","كرتون","زجاجة"]
+};
+const PRIO_COLOR = { urgent:"#e94560", medium:"#FF8C00", normal:"#2E8B57" };
+
+const INIT_ITEMS = [
+  {id:1,name:"Fresh Chicken / دجاج طازج",   cat:0,unit:0,stock:5, min:20,qty:15,prio:"urgent", checked:false},
+  {id:2,name:"Tomatoes / طماطم",             cat:1,unit:0,stock:8, min:15,qty:10,prio:"medium", checked:false},
+  {id:3,name:"Mozzarella / موزاريلا",         cat:2,unit:0,stock:2, min:10,qty:8, prio:"urgent", checked:false},
+  {id:4,name:"Olive Oil / زيت زيتون",         cat:4,unit:2,stock:4, min:10,qty:6, prio:"medium", checked:false},
+  {id:5,name:"Basmati Rice / أرز بسمتي",      cat:3,unit:0,stock:10,min:25,qty:20,prio:"normal", checked:false},
+];
+
+// ── TOGGLE ────────────────────────────────────────────────────────────────────
+function Toggle({on, onChange, color="#4ECDC4"}){
+  return (
+    <div className="toggle-track" onClick={()=>onChange(!on)} style={{
+      width:44,height:24,borderRadius:12,flexShrink:0,
+      background:on?color:"#30363d",position:"relative",cursor:"pointer"
+    }}>
+      <div className="toggle-knob" style={{
+        position:"absolute",top:3,width:18,height:18,borderRadius:"50%",
+        background:"white",left:on?23:3,boxShadow:"0 1px 4px rgba(0,0,0,0.5)"
+      }}/>
+    </div>
+  );
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────────────────────
+function App(){
+  const [lang,  setLang]  = useState("en");
+  const [items, setItems] = useState(()=>{
+    try{ const s=localStorage.getItem("jj_items"); return s?JSON.parse(s):INIT_ITEMS; }catch{ return INIT_ITEMS; }
+  });
+  const [view,       setView]       = useState("main");
+  const [filterPri,  setFilterPri]  = useState("all");
+  const [nextId,     setNextId]     = useState(()=>Math.max(...INIT_ITEMS.map(i=>i.id))+1);
+  const [notifStatus,setNotifStatus]= useState("idle");
+  const [reminderMsg,setReminderMsg]= useState("");
+  const [weekly,  setWeekly]  = useState({enabled:false,day:1,time:"09:00"});
+  const [bi1,     setBi1]     = useState({enabled:false,day:1,time:"09:00"});
+  const [bi2,     setBi2]     = useState({enabled:false,day:4,time:"15:00"});
+  const [newItem, setNewItem] = useState({name:"",cat:0,unit:0,stock:0,min:0,qty:0,prio:"normal"});
+
+  // persist items
+  useEffect(()=>{ try{localStorage.setItem("jj_items",JSON.stringify(items));}catch{} },[items]);
+
+  const t    = T[lang];
+  const isAr = lang==="ar";
+  const cats = CATS[lang];
+  const units= UNITS[lang];
+
+  const filtered = items.filter(i=> filterPri==="all" || i.prio===filterPri);
+  const urgentCount  = items.filter(i=>i.prio==="urgent").length;
+  const checkedCount = items.filter(i=>i.checked).length;
+
+  const today = new Date().toLocaleDateString(isAr?"ar-SA":"en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+
+  const addItem = ()=>{
+    if(!newItem.name.trim()) return;
+    setItems(p=>[...p,{...newItem,id:nextId,checked:false}]);
+    setNextId(p=>p+1);
+    setNewItem({name:"",cat:0,unit:0,stock:0,min:0,qty:0,prio:"normal"});
+    setView("main");
+  };
+  const delItem     = id => setItems(p=>p.filter(i=>i.id!==id));
+  const toggleCheck = id => setItems(p=>p.map(i=>i.id===id?{...i,checked:!i.checked}:i));
+  const checkAll    = ()  => setItems(p=>p.map(i=>({...i,checked:true})));
+  const uncheckAll  = ()  => setItems(p=>p.map(i=>({...i,checked:false})));
+  const updateQty   = (id,v)=>setItems(p=>p.map(i=>i.id===id?{...i,qty:Math.max(0,parseInt(v)||0)}:i));
+
+  const requestNotif = async()=>{
+    if(!("Notification" in window)){setNotifStatus("unsupported");return;}
+    const p = await Notification.requestPermission();
+    setNotifStatus(p==="granted"?"granted":"denied");
+    if(p==="granted") new Notification("JJ Fish & Chicken",{body:"Notifications are enabled! ✅"});
+  };
+
+  // schedule reminder check every minute
+  useEffect(()=>{
+    if(notifStatus!=="granted") return;
+    const id = setInterval(()=>{
+      const now = new Date();
+      const day = now.getDay(), hm = `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+      if(weekly.enabled && weekly.day===day && weekly.time===hm)
+        new Notification("JJ Inventory 📦",{body:"Time for your weekly order! / حان وقت الطلبية الأسبوعية"});
+      if(bi1.enabled && bi1.day===day && bi1.time===hm)
+        new Notification("JJ Inventory 📦",{body:"Bi-weekly order reminder #1 / تذكير الطلبية النصف أسبوعية ١"});
+      if(bi2.enabled && bi2.day===day && bi2.time===hm)
+        new Notification("JJ Inventory 📦",{body:"Bi-weekly order reminder #2 / تذكير الطلبية النصف أسبوعية ٢"});
+    },60000);
+    return ()=>clearInterval(id);
+  },[notifStatus,weekly,bi1,bi2]);
+
+  const saveReminders = ()=>{
+    setReminderMsg(t.reminderSet);
+    setTimeout(()=>setReminderMsg(""),3000);
+  };
+
+  // ── shared styles
+  const page  = {minHeight:"100vh",maxWidth:430,margin:"0 auto",background:"#0d1117",color:"#e6edf3",
+                  direction:isAr?"rtl":"ltr",fontFamily:isAr?"'Tajawal',sans-serif":"'DM Sans',sans-serif",paddingBottom:80};
+  const hdr   = {background:"linear-gradient(135deg,#161b22,#21262d)",borderBottom:"1px solid #30363d",padding:"16px 20px 14px"};
+  const card  = {background:"#161b22",borderRadius:12,border:"1px solid #30363d",padding:16,marginBottom:10};
+  const inp   = {background:"#0d1117",border:"1px solid #30363d",color:"#e6edf3",borderRadius:10,
+                  padding:"12px 14px",fontSize:14,outline:"none",width:"100%",fontFamily:"inherit"};
+  const ghost = {background:"rgba(255,255,255,0.06)",border:"1px solid #30363d",color:"#e6edf3",
+                  borderRadius:10,padding:"10px 16px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"};
+  const btn   = (bg,full)=>({background:bg,border:"none",color:"#fff",borderRadius:10,
+                  padding:full?"14px":"10px 18px",fontSize:14,fontWeight:700,cursor:"pointer",
+                  width:full?"100%":"auto",fontFamily:"inherit"});
+  const pill  = c=>({background:c+"22",color:c,border:`1px solid ${c}55`,borderRadius:20,
+                  padding:"2px 10px",fontSize:11,fontWeight:700,whiteSpace:"nowrap"});
+  const tab   = a=>({flex:1,padding:"10px 0",border:"none",background:a?"#e94560":"transparent",
+                  color:a?"#fff":"#8b949e",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",
+                  transition:"all 0.2s",fontFamily:"inherit"});
+
+  // ── ADD FORM VIEW
+  if(view==="addform") return (
+    <div style={page} className="fade-in">
+      <div style={hdr}>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <button style={ghost} onClick={()=>setView("main")}>{t.back}</button>
+          <span style={{fontWeight:800,fontSize:16}}>{t.addItem}</span>
+        </div>
+      </div>
+      <div style={{padding:16}}>
+        <div style={card}>
+          {[
+            {label:t.itemName,   el:<input style={inp} value={newItem.name} onChange={e=>setNewItem({...newItem,name:e.target.value})} placeholder={t.itemName}/>},
+            {label:t.category,   el:<select style={inp} value={newItem.cat}  onChange={e=>setNewItem({...newItem,cat:+e.target.value})}>{cats.map((c,i)=><option key={i} value={i}>{c}</option>)}</select>},
+            {label:t.unit,       el:<select style={inp} value={newItem.unit} onChange={e=>setNewItem({...newItem,unit:+e.target.value})}>{units.map((u,i)=><option key={i} value={i}>{u}</option>)}</select>},
+            {label:t.priority,   el:<select style={inp} value={newItem.prio} onChange={e=>setNewItem({...newItem,prio:e.target.value})}><option value="urgent">{t.urgent}</option><option value="medium">{t.medium}</option><option value="normal">{t.normal}</option></select>},
+            {label:t.currentStock,el:<input type="number" style={inp} value={newItem.stock} onChange={e=>setNewItem({...newItem,stock:+e.target.value})}/>},
+            {label:t.minRequired, el:<input type="number" style={inp} value={newItem.min}   onChange={e=>setNewItem({...newItem,min:+e.target.value})}/>},
+            {label:t.orderQty,    el:<input type="number" style={inp} value={newItem.qty}   onChange={e=>setNewItem({...newItem,qty:+e.target.value})}/>},
+          ].map(({label,el},i)=>(
+            <div key={i} style={{marginBottom:14}}>
+              <div style={{fontSize:12,color:"#8b949e",marginBottom:6,fontWeight:600}}>{label}</div>
+              {el}
+            </div>
+          ))}
+          <div style={{display:"flex",gap:10,marginTop:8}}>
+            <button style={btn("#e94560",true)} onClick={addItem}>{t.save}</button>
+            <button style={{...ghost,flex:1,textAlign:"center"}} onClick={()=>setView("main")}>{t.cancel}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  // ── CHECKLIST VIEW
+  if(view==="checklist") return (
+    <div style={page} className="fade-in">
+      <div style={hdr}>
+        <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}>
+          <button style={ghost} onClick={()=>setView("main")}>{t.back}</button>
+          <span style={{fontWeight:800,fontSize:16}}>{t.checklist}</span>
+          <span style={{...pill("#4ECDC4"),marginInlineStart:"auto"}}>{checkedCount}/{items.length}</span>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <button style={ghost} onClick={checkAll}>{t.checkAll}</button>
+          <button style={ghost} onClick={uncheckAll}>{t.uncheckAll}</button>
+        </div>
+      </div>
+      <div style={{padding:16}}>
+        {items.map(item=>(
+          <div key={item.id} onClick={()=>toggleCheck(item.id)} style={{
+            ...card,display:"flex",alignItems:"center",gap:14,cursor:"pointer",
+            opacity:item.checked?0.55:1,transition:"all 0.2s",
+            borderColor:item.checked?"#4ECDC4":"#30363d"
+          }}>
+            <div style={{width:24,height:24,borderRadius:6,flexShrink:0,
+              background:item.checked?"#4ECDC4":"transparent",
+              border:`2px solid ${item.checked?"#4ECDC4":"#8b949e"}`,
+              display:"flex",alignItems:"center",justifyContent:"center",
+              fontSize:14,fontWeight:900,color:"#0d1117"}}>
+              {item.checked?"✓":""}
+            </div>
+            <div style={{flex:1}}>
+              <div style={{fontWeight:700,fontSize:15,textDecoration:item.checked?"line-through":"none"}}>{item.name}</div>
+              <div style={{fontSize:12,color:"#8b949e",marginTop:2}}>{cats[item.cat]} · {item.qty} {units[item.unit]}</div>
+            </div>
+            <span style={pill(PRIO_COLOR[item.prio])}>{t[item.prio]}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  // ── REMINDERS VIEW
+  if(view==="reminders") return (
+    <div style={page} className="fade-in">
+      <div style={hdr}>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <button style={ghost} onClick={()=>setView("main")}>{t.back}</button>
+          <span style={{fontWeight:800,fontSize:16}}>{t.reminders}</span>
+        </div>
+        <div style={{fontSize:12,color:"#8b949e",marginTop:6}}>{t.reminderDesc}</div>
+      </div>
+      <div style={{padding:16}}>
+        {/* Notif permission */}
+        <div style={{...card,marginBottom:16}}>
+          <div style={{fontSize:13,color:"#8b949e",marginBottom:10}}>
+            {notifStatus==="idle"    && "Enable browser notifications to receive reminders"}
+            {notifStatus==="granted" && <span style={{color:"#4ECDC4"}}>{t.notifGranted}</span>}
+            {notifStatus==="denied"  && <span style={{color:"#e94560"}}>{t.notifDenied}</span>}
+            {notifStatus==="unsupported"&&<span style={{color:"#FF8C00"}}>{t.notifUnsupported}</span>}
+          </div>
+          {notifStatus==="idle" && <button style={btn("#4ECDC4")} onClick={requestNotif}>🔔 {t.allowNotif}</button>}
+        </div>
+
+        {/* Weekly */}
+        <div style={card}>
+          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+            <span style={{fontSize:22}}>📅</span>
+            <div>
+              <div style={{fontWeight:800,fontSize:15}}>{t.weekly}</div>
+              <div style={{fontSize:12,color:"#8b949e"}}>{t.weeklyDesc}</div>
+            </div>
+            <div style={{marginInlineStart:"auto"}}>
+              <Toggle on={weekly.enabled} onChange={v=>setWeekly({...weekly,enabled:v})} color="#4ECDC4"/>
+            </div>
+          </div>
+          {weekly.enabled && (
+            <div style={{display:"flex",gap:8}}>
+              <select style={{...inp,flex:2}} value={weekly.day} onChange={e=>setWeekly({...weekly,day:+e.target.value})}>
+                {t.days.map((d,i)=><option key={i} value={i}>{d}</option>)}
+              </select>
+              <input type="time" style={{...inp,flex:1}} value={weekly.time} onChange={e=>setWeekly({...weekly,time:e.target.value})}/>
+            </div>
+          )}
+        </div>
+
+        {/* Bi-weekly */}
+        <div style={card}>
+          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+            <span style={{fontSize:22}}>📆</span>
+            <div>
+              <div style={{fontWeight:800,fontSize:15}}>{t.biWeekly}</div>
+              <div style={{fontSize:12,color:"#8b949e"}}>{t.biWeeklyDesc}</div>
+            </div>
+            <div style={{marginInlineStart:"auto"}}>
+              <Toggle on={bi1.enabled&&bi2.enabled} onChange={v=>{setBi1({...bi1,enabled:v});setBi2({...bi2,enabled:v});}} color="#e94560"/>
+            </div>
+          </div>
+          <div style={{marginBottom:10}}>
+            <div style={{fontSize:11,color:"#8b949e",marginBottom:6}}>{t.day1}</div>
+            <div style={{display:"flex",gap:8}}>
+              <select style={{...inp,flex:2}} value={bi1.day} onChange={e=>setBi1({...bi1,day:+e.target.value})}>
+                {t.days.map((d,i)=><option key={i} value={i}>{d}</option>)}
+              </select>
+              <input type="time" style={{...inp,flex:1}} value={bi1.time} onChange={e=>setBi1({...bi1,time:e.target.value})}/>
+            </div>
+          </div>
+          <div>
+            <div style={{fontSize:11,color:"#8b949e",marginBottom:6}}>{t.day2}</div>
+            <div style={{display:"flex",gap:8}}>
+              <select style={{...inp,flex:2}} value={bi2.day} onChange={e=>setBi2({...bi2,day:+e.target.value})}>
+                {t.days.map((d,i)=><option key={i} value={i}>{d}</option>)}
+              </select>
+              <input type="time" style={{...inp,flex:1}} value={bi2.time} onChange={e=>setBi2({...bi2,time:e.target.value})}/>
+            </div>
+          </div>
+        </div>
+
+        <button style={btn("#e94560",true)} onClick={saveReminders}>{t.saveReminders}</button>
+        {reminderMsg && <div style={{textAlign:"center",marginTop:14,color:"#4ECDC4",fontWeight:700,fontSize:15}}>{reminderMsg}</div>}
+      </div>
+    </div>
+  );
+
+  // ── ORDER PREVIEW VIEW
+  if(view==="preview") return (
+    <div style={page} className="fade-in">
+      <div style={hdr} className="no-print">
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <button style={ghost} onClick={()=>setView("main")}>{t.back}</button>
+          <span style={{fontWeight:800,fontSize:16}}>{t.orderPreview}</span>
+        </div>
+      </div>
+      <div style={{padding:16}}>
+        <div style={{textAlign:"center",marginBottom:20}}>
+          <div style={{fontSize:36}}>🍽️</div>
+          <div style={{fontSize:22,fontWeight:900,color:"#e94560"}}>JJ Fish & Chicken</div>
+          <div style={{fontSize:12,color:"#8b949e",marginTop:4}}>{today}</div>
+        </div>
+        {CATS[lang].map((cat,ci)=>{
+          const ci_items = items.filter(i=>i.cat===ci&&i.qty>0);
+          if(!ci_items.length) return null;
+          return (
+            <div key={ci} style={card}>
+              <div style={{fontWeight:800,color:"#e94560",marginBottom:10,fontSize:13}}>{cat}</div>
+              {ci_items.map(item=>(
+                <div key={item.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #21262d"}}>
+                  <div>
+                    <div style={{fontWeight:600,fontSize:14}}>{item.name}</div>
+                    <div style={{fontSize:11,color:"#8b949e"}}>{t.stockLabel}: {item.stock} {units[item.unit]}</div>
+                  </div>
+                  <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                    <span style={pill(PRIO_COLOR[item.prio])}>{t[item.prio]}</span>
+                    <span style={{fontWeight:900,fontSize:16,color:"#4ECDC4"}}>{item.qty} <span style={{fontSize:11,color:"#8b949e"}}>{units[item.unit]}</span></span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+        <div style={{textAlign:"center",padding:12,color:"#8b949e",fontSize:13}}>
+          {t.totalOrdered}: <strong style={{color:"#e6edf3"}}>{items.filter(i=>i.qty>0).length}</strong>
+        </div>
+        <button style={btn("#e94560",true)} className="no-print" onClick={()=>window.print()}>🖨 {t.print}</button>
+      </div>
+    </div>
+  );
+
+  // ── MAIN VIEW ────────────────────────────────────────────────────────────────
+  return (
+    <div style={page} className="fade-in">
+      {/* Header */}
+      <div style={hdr}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+          <div>
+            <div style={{fontSize:10,letterSpacing:2,color:"#8b949e",textTransform:"uppercase",marginBottom:4}}>{t.appSubtitle}</div>
+            <div style={{fontSize:20,fontWeight:900,letterSpacing:-0.5}}>🍽️ JJ Fish & Chicken</div>
+          </div>
+          <button onClick={()=>setLang(lang==="en"?"ar":"en")} style={{
+            background:"rgba(233,69,96,0.15)",border:"1px solid #e94560",
+            color:"#e94560",borderRadius:8,padding:"6px 12px",
+            fontWeight:700,cursor:"pointer",fontSize:13,fontFamily:"inherit"
+          }}>{lang==="en"?"🇸🇦 AR":"🇺🇸 EN"}</button>
+        </div>
+        {urgentCount>0 && (
+          <div style={{marginTop:10,background:"rgba(233,69,96,0.1)",border:"1px solid rgba(233,69,96,0.3)",
+            borderRadius:8,padding:"8px 12px",fontSize:13,color:"#e94560",fontWeight:600}}>
+            ⚠️ {urgentCount} {t.urgentBadge}
+          </div>
+        )}
+      </div>
+
+      <div style={{padding:"14px 16px 0"}}>
+        {/* Stats */}
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:14}}>
+          {[
+            {label:t.totalItems, val:items.length,                              color:"#4ECDC4",icon:"📋"},
+            {label:t.urgentItems,val:urgentCount,                               color:"#e94560",icon:"🔴"},
+            {label:t.totalQty,   val:items.reduce((s,i)=>s+i.qty,0),           color:"#FFE66D",icon:"📦"},
+          ].map((s,i)=>(
+            <div key={i} style={{background:"#161b22",border:"1px solid #30363d",borderRadius:12,padding:"12px 8px",textAlign:"center"}}>
+              <div style={{fontSize:20}}>{s.icon}</div>
+              <div style={{fontSize:22,fontWeight:900,color:s.color,lineHeight:1.1}}>{s.val}</div>
+              <div style={{fontSize:10,color:"#8b949e",marginTop:2}}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Action buttons */}
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:14}}>
+          <button style={btn("#e94560",true)} onClick={()=>setView("addform")}>{t.addItem}</button>
+          <button style={btn("#4ECDC4",true)} onClick={()=>setView("checklist")}>{t.checklist}</button>
+          <button style={btn("#FF8C00",true)} onClick={()=>setView("reminders")}>{t.reminders}</button>
+          <button style={btn("#21262d",true)} onClick={()=>setView("preview")}>{t.printOrder}</button>
+        </div>
+
+        {/* Filters */}
+        <div style={{display:"flex",gap:6,marginBottom:12}}>
+          {["all","urgent","medium","normal"].map(p=>(
+            <button key={p} style={tab(filterPri===p)} onClick={()=>setFilterPri(p)}>
+              {p==="all"?t.filterAll:t[p]}
+            </button>
+          ))}
+        </div>
+
+        {/* List */}
+        {filtered.length===0 && <div style={{textAlign:"center",padding:40,color:"#8b949e"}}>{t.noItems}</div>}
+        {filtered.map(item=>(
+          <div key={item.id} style={{
+            ...card,
+            borderInlineStart:`3px solid ${PRIO_COLOR[item.prio]}`,
+            borderRadius:"0 12px 12px 0"
+          }}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}}>
+              <div style={{flex:1,minWidth:0,paddingInlineEnd:8}}>
+                <div style={{fontWeight:700,fontSize:15,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name}</div>
+                <div style={{fontSize:12,color:"#8b949e",marginTop:2}}>{cats[item.cat]}</div>
+              </div>
+              <div style={{display:"flex",gap:6,alignItems:"center",flexShrink:0}}>
+                <span style={pill(PRIO_COLOR[item.prio])}>{t[item.prio]}</span>
+                <button onClick={()=>delItem(item.id)} style={{
+                  background:"rgba(233,69,96,0.1)",border:"none",
+                  color:"#e94560",borderRadius:6,padding:"4px 8px",cursor:"pointer",fontSize:13
+                }}>✕</button>
+              </div>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <div style={{flex:1,fontSize:12,color:"#8b949e"}}>
+                {t.stockLabel}: <strong style={{color:item.stock<item.min*0.5?"#e94560":"#4ECDC4"}}>{item.stock} {units[item.unit]}</strong>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:6}}>
+                <button onClick={()=>updateQty(item.id,item.qty-1)} style={{...ghost,padding:"4px 12px",fontSize:18,lineHeight:1}}>−</button>
+                <span style={{fontWeight:900,fontSize:18,minWidth:32,textAlign:"center",color:"#4ECDC4"}}>{item.qty}</span>
+                <button onClick={()=>updateQty(item.id,item.qty+1)} style={{...ghost,padding:"4px 12px",fontSize:18,lineHeight:1}}>+</button>
+                <span style={{fontSize:11,color:"#8b949e"}}>{units[item.unit]}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
